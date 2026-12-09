@@ -1,0 +1,9 @@
+Channel.0.Profile.1.Name=MJPEG
+Channel.0.Profile.1.EncodingType=MJPEG
+Channel.0.Profile.1.Resolution=1920x1080
+Channel.0.Profile.2.Name=H.264
+Channel.0.Profile.2.EncodingType=H264
+Channel.0.Profile.2.Resolution=1920x1080
+Channel.0.Profile.3.Name=MOBILE
+Channel.0.Profile.3.EncodingType=H264
+Channel.0.Profile.3.Resolution=320x180

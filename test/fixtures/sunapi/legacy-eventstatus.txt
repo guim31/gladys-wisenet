@@ -1,0 +1,6 @@
+Channel.0.MotionDetection=False
+Channel.0.Tampering=False
+Channel.0.AudioDetection=False
+Channel.0.DefocusDetection=False
+AlarmInput.1=False
+AlarmOutput.1=False

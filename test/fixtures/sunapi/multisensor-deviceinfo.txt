@@ -1,0 +1,6 @@
+Model=PNM-9084RQZ
+SerialNumber=ZJ9W70003AY
+FirmwareVersion=2.21.00_20231114_R40
+DeviceType=NWC
+ConnectedMACAddress=00:09:18:7A:8B:9C
+CGIVersion=2.5.10

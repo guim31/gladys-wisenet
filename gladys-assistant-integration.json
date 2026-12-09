@@ -1,177 +1,697 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Hanwha Wisenet",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Hanwha Vision Wisenet cameras on your network: images, motion, AI detections, alarm inputs.",
+    "fr": "Caméras Hanwha Vision Wisenet en local : images, mouvement, détections IA, entrées d'alarme.",
+    "de": "Hanwha-Vision-Wisenet-Kameras lokal: Bilder, Bewegung, KI-Erkennungen, Alarmeingänge.",
+    "es": "Cámaras Hanwha Vision Wisenet en local: imágenes, movimiento, detecciones IA, entradas de alarma."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/guim31/gladys-wisenet:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-wisenet/main/cover.png",
+  "categories": ["security"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Your Wisenet cameras",
+        "fr": "Vos caméras Wisenet",
+        "de": "Deine Wisenet-Kameras",
+        "es": "Sus cámaras Wisenet"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Hanwha Vision (Wisenet) cameras and recorders on your network, through their SUNAPI interface. Use a local account of the camera, ideally a dedicated user. Nothing goes through a cloud.",
+        "fr": "Caméras et enregistreurs Hanwha Vision (Wisenet) de votre réseau, par leur interface SUNAPI. Utilisez un compte local de la caméra, idéalement un utilisateur dédié. Rien ne passe par un cloud.",
+        "de": "Hanwha-Vision-Kameras und -Rekorder (Wisenet) in deinem Netzwerk, über ihre SUNAPI-Schnittstelle. Verwende ein lokales Konto der Kamera, am besten einen eigenen Benutzer. Nichts läuft über eine Cloud.",
+        "es": "Cámaras y grabadores Hanwha Vision (Wisenet) de su red, mediante su interfaz SUNAPI. Utilice una cuenta local de la cámara, idealmente un usuario dedicado. Nada pasa por una nube."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://github.com/guim31/gladys-wisenet/blob/main/docs/en.md",
+          "label": {
+            "en": "Documentation",
+            "fr": "Documentation",
+            "de": "Dokumentation",
+            "es": "Documentación"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
+      "key": "hosts",
+      "type": "string",
       "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "default": "",
+      "label": {
+        "en": "Camera addresses",
+        "fr": "Adresses des caméras",
+        "de": "Adressen der Kameras",
+        "es": "Direcciones de las cámaras"
+      },
+      "description": {
+        "en": "One or several, separated by commas: 192.168.1.90, https://192.168.1.91.",
+        "fr": "Une ou plusieurs, séparées par des virgules : 192.168.1.90, https://192.168.1.91.",
+        "de": "Eine oder mehrere, durch Kommas getrennt: 192.168.1.90, https://192.168.1.91.",
+        "es": "Una o varias, separadas por comas: 192.168.1.90, https://192.168.1.91."
+      },
+      "placeholder": {
+        "en": "192.168.1.90",
+        "fr": "192.168.1.90",
+        "de": "192.168.1.90",
+        "es": "192.168.1.90"
+      }
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "username",
+      "type": "string",
+      "default": "admin",
+      "label": {
+        "en": "User name",
+        "fr": "Nom d'utilisateur",
+        "de": "Benutzername",
+        "es": "Nombre de usuario"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "description": {
+        "en": "The same account on every camera.",
+        "fr": "Le même compte sur toutes les caméras.",
+        "de": "Dasselbe Konto auf allen Kameras.",
+        "es": "La misma cuenta en todas las cámaras."
+      }
     },
     {
-      "key": "unit",
+      "key": "password",
+      "type": "secret",
+      "required": true,
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
+      }
+    },
+    {
+      "key": "event_interval",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
+      "default": "2",
+      "label": {
+        "en": "Detections read every",
+        "fr": "Détections lues toutes les",
+        "de": "Erkennungen gelesen alle",
+        "es": "Detecciones leídas cada"
+      },
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "1",
+          "label": {
+            "en": "1 s",
+            "fr": "1 s",
+            "de": "1 s",
+            "es": "1 s"
+          }
+        },
+        {
+          "value": "2",
+          "label": {
+            "en": "2 s",
+            "fr": "2 s",
+            "de": "2 s",
+            "es": "2 s"
+          }
+        },
+        {
+          "value": "5",
+          "label": {
+            "en": "5 s",
+            "fr": "5 s",
+            "de": "5 s",
+            "es": "5 s"
+          }
+        },
+        {
+          "value": "10",
+          "label": {
+            "en": "10 s",
+            "fr": "10 s",
+            "de": "10 s",
+            "es": "10 s"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
-      "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+      "key": "snapshot_interval",
+      "type": "select",
+      "default": "5",
+      "label": {
+        "en": "Camera image refreshed every",
+        "fr": "Image des caméras rafraîchie toutes les",
+        "de": "Kamerabild aktualisiert alle",
+        "es": "Imagen de las cámaras actualizada cada"
       },
-      "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "options": [
+        {
+          "value": "0",
+          "label": {
+            "en": "Only on a detection",
+            "fr": "Seulement à une détection",
+            "de": "Nur bei einer Erkennung",
+            "es": "Solo en una detección"
+          }
+        },
+        {
+          "value": "1",
+          "label": {
+            "en": "1 min",
+            "fr": "1 min",
+            "de": "1 min",
+            "es": "1 min"
+          }
+        },
+        {
+          "value": "5",
+          "label": {
+            "en": "5 min",
+            "fr": "5 min",
+            "de": "5 min",
+            "es": "5 min"
+          }
+        },
+        {
+          "value": "15",
+          "label": {
+            "en": "15 min",
+            "fr": "15 min",
+            "de": "15 min",
+            "es": "15 min"
+          }
+        },
+        {
+          "value": "60",
+          "label": {
+            "en": "60 min",
+            "fr": "60 min",
+            "de": "60 min",
+            "es": "60 min"
+          }
+        }
+      ]
+    },
+    {
+      "key": "allow_outputs",
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "en": "Allow scenes to drive the alarm outputs",
+        "fr": "Autoriser les scènes à piloter les sorties d'alarme",
+        "de": "Szenen dürfen die Alarmausgänge schalten",
+        "es": "Permitir que las escenas accionen las salidas de alarma"
+      },
+      "description": {
+        "en": "An output can open a gate or sound a siren: leave off unless a scene needs it.",
+        "fr": "Une sortie peut ouvrir un portail ou déclencher une sirène : laissez désactivé sauf besoin d'une scène.",
+        "de": "Ein Ausgang kann ein Tor öffnen oder eine Sirene auslösen: Lass es aus, außer eine Szene braucht es.",
+        "es": "Una salida puede abrir un portón o activar una sirena: déjelo desactivado salvo que una escena lo necesite."
+      }
+    },
+    {
+      "key": "language",
+      "type": "select",
+      "default": "fr",
+      "label": {
+        "en": "Language of the device names",
+        "fr": "Langue des noms d'appareils",
+        "de": "Sprache der Gerätenamen",
+        "es": "Idioma de los nombres de dispositivos"
+      },
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais",
+            "de": "Englisch",
+            "es": "Inglés"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français",
+            "de": "Französisch",
+            "es": "Francés"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "German",
+            "fr": "Allemand",
+            "de": "Deutsch",
+            "es": "Alemán"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Spanish",
+            "fr": "Espagnol",
+            "de": "Spanisch",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
+      "timeout_seconds": 60
     },
     {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
+      "key": "stream_url",
+      "label": {
+        "en": "Show the video stream address",
+        "fr": "Afficher l'adresse du flux vidéo",
+        "de": "Adresse des Videostreams zeigen",
+        "es": "Mostrar la dirección del flujo de vídeo"
+      },
       "fields": [
         {
-          "key": "device",
+          "key": "camera",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
+          "label": {
+            "en": "Camera",
+            "fr": "Caméra",
+            "de": "Kamera",
+            "es": "Cámara"
+          }
         }
       ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "camera_detection",
+      "label": {
+        "en": "Wisenet camera detection",
+        "fr": "Détection d'une caméra Wisenet",
+        "de": "Erkennung einer Wisenet-Kamera",
+        "es": "Detección de una cámara Wisenet"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A Wisenet camera detected something. For images, the camera image is fresh when the scene starts.",
+        "fr": "Une caméra Wisenet a détecté quelque chose. Pour l'image, celle de la caméra est à jour au début de la scène.",
+        "de": "Eine Wisenet-Kamera hat etwas erkannt. Das Kamerabild ist beim Start der Szene aktuell.",
+        "es": "Una cámara Wisenet detectó algo. La imagen de la cámara está al día cuando empieza la escena."
       },
       "fields": [
         {
-          "key": "device",
+          "key": "camera",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Camera",
+            "fr": "Caméra",
+            "de": "Kamera",
+            "es": "Cámara"
+          }
         },
         {
-          "key": "target",
+          "key": "kind",
           "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "Detections",
+            "fr": "Détections",
+            "de": "Erkennungen",
+            "es": "Detecciones"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "motion",
+              "label": {
+                "en": "Motion",
+                "fr": "Mouvement",
+                "de": "Bewegung",
+                "es": "Movimiento"
+              }
+            },
+            {
+              "value": "person",
+              "label": {
+                "en": "Person",
+                "fr": "Personne",
+                "de": "Person",
+                "es": "Persona"
+              }
+            },
+            {
+              "value": "vehicle",
+              "label": {
+                "en": "Vehicle",
+                "fr": "Véhicule",
+                "de": "Fahrzeug",
+                "es": "Vehículo"
+              }
+            },
+            {
+              "value": "analytics",
+              "label": {
+                "en": "Video analytics",
+                "fr": "Analyse vidéo",
+                "de": "Videoanalyse",
+                "es": "Análisis de vídeo"
+              }
+            },
+            {
+              "value": "audio",
+              "label": {
+                "en": "Sound detection",
+                "fr": "Détection sonore",
+                "de": "Geräuscherkennung",
+                "es": "Detección de sonido"
+              }
+            },
+            {
+              "value": "tamper",
+              "label": {
+                "en": "Tampering",
+                "fr": "Sabotage",
+                "de": "Sabotage",
+                "es": "Sabotaje"
+              }
+            },
+            {
+              "value": "input",
+              "label": {
+                "en": "Alarm input",
+                "fr": "Entrée d'alarme",
+                "de": "Alarmeingang",
+                "es": "Entrada de alarma"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "camera_name",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Camera name",
+            "fr": "Nom de la caméra",
+            "de": "Name der Kamera",
+            "es": "Nombre de la cámara"
+          }
+        },
+        {
+          "key": "detection_name",
+          "type": "string",
+          "label": {
+            "en": "Detection",
+            "fr": "Détection",
+            "de": "Erkennung",
+            "es": "Detección"
+          }
+        },
+        {
+          "key": "input",
+          "type": "number",
+          "label": {
+            "en": "Alarm input number",
+            "fr": "Numéro de l'entrée d'alarme",
+            "de": "Nummer des Alarmeingangs",
+            "es": "Número de la entrada de alarma"
+          }
+        }
+      ]
+    },
+    {
+      "key": "camera_offline",
+      "label": {
+        "en": "Wisenet camera offline",
+        "fr": "Caméra Wisenet hors ligne",
+        "de": "Wisenet-Kamera offline",
+        "es": "Cámara Wisenet sin conexión"
+      },
+      "description": {
+        "en": "A Wisenet camera stopped answering (cut cable, power loss, failure).",
+        "fr": "Une caméra Wisenet ne répond plus (câble coupé, coupure de courant, panne).",
+        "de": "Eine Wisenet-Kamera antwortet nicht mehr (Kabel durchtrennt, Stromausfall, Defekt).",
+        "es": "Una cámara Wisenet dejó de responder (cable cortado, corte de luz, avería)."
+      },
+      "fields": [
+        {
+          "key": "camera",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Camera",
+            "fr": "Caméra",
+            "de": "Kamera",
+            "es": "Cámara"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "camera_name",
+          "type": "string",
+          "label": {
+            "en": "Camera name",
+            "fr": "Nom de la caméra",
+            "de": "Name der Kamera",
+            "es": "Nombre de la cámara"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "refresh_snapshot",
+      "label": {
+        "en": "Refresh a Wisenet camera image",
+        "fr": "Rafraîchir l'image d'une caméra Wisenet",
+        "de": "Bild einer Wisenet-Kamera aktualisieren",
+        "es": "Actualizar la imagen de una cámara Wisenet"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "A fresh image, before \"send a camera image\".",
+        "fr": "Une image fraîche, avant « envoyer une image de caméra ».",
+        "de": "Ein frisches Bild, vor „Kamerabild senden“.",
+        "es": "Una imagen nueva, antes de «enviar una imagen de cámara»."
+      },
+      "timeout_seconds": 20,
+      "fields": [
+        {
+          "key": "camera",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Camera",
+            "fr": "Caméra",
+            "de": "Kamera",
+            "es": "Cámara"
+          },
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "set_output",
+      "label": {
+        "en": "Drive a Wisenet alarm output",
+        "fr": "Piloter une sortie d'alarme Wisenet",
+        "de": "Wisenet-Alarmausgang schalten",
+        "es": "Accionar una salida de alarma Wisenet"
+      },
+      "description": {
+        "en": "Disabled unless allowed in the configuration of the integration.",
+        "fr": "Désactivé sauf autorisation dans la configuration de l'intégration.",
+        "de": "Deaktiviert, außer in der Konfiguration der Integration erlaubt.",
+        "es": "Desactivado salvo autorización en la configuración de la integración."
+      },
+      "timeout_seconds": 20,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ],
-      "outputs": [
+          "required": true,
+          "label": {
+            "en": "Camera",
+            "fr": "Caméra",
+            "de": "Kamera",
+            "es": "Cámara"
+          }
+        },
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "output",
+          "type": "select",
+          "required": true,
+          "default": "1",
+          "label": {
+            "en": "Alarm output",
+            "fr": "Sortie d'alarme",
+            "de": "Alarmausgang",
+            "es": "Salida de alarma"
+          },
+          "options": [
+            {
+              "value": "1",
+              "label": {
+                "en": "1",
+                "fr": "1",
+                "de": "1",
+                "es": "1"
+              }
+            },
+            {
+              "value": "2",
+              "label": {
+                "en": "2",
+                "fr": "2",
+                "de": "2",
+                "es": "2"
+              }
+            },
+            {
+              "value": "3",
+              "label": {
+                "en": "3",
+                "fr": "3",
+                "de": "3",
+                "es": "3"
+              }
+            },
+            {
+              "value": "4",
+              "label": {
+                "en": "4",
+                "fr": "4",
+                "de": "4",
+                "es": "4"
+              }
+            }
+          ]
+        },
+        {
+          "key": "mode",
+          "type": "select",
+          "required": true,
+          "default": "pulse_1",
+          "label": {
+            "en": "Command",
+            "fr": "Commande",
+            "de": "Befehl",
+            "es": "Orden"
+          },
+          "options": [
+            {
+              "value": "pulse_1",
+              "label": {
+                "en": "On for 1 second",
+                "fr": "Activée 1 seconde",
+                "de": "1 Sekunde an",
+                "es": "Activada 1 segundo"
+              }
+            },
+            {
+              "value": "pulse_5",
+              "label": {
+                "en": "On for 5 seconds",
+                "fr": "Activée 5 secondes",
+                "de": "5 Sekunden an",
+                "es": "Activada 5 segundos"
+              }
+            },
+            {
+              "value": "on",
+              "label": {
+                "en": "On",
+                "fr": "Activée",
+                "de": "An",
+                "es": "Activada"
+              }
+            },
+            {
+              "value": "off",
+              "label": {
+                "en": "Off",
+                "fr": "Désactivée",
+                "de": "Aus",
+                "es": "Desactivada"
+              }
+            }
+          ]
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "wisenet",
+      "label": {
+        "en": "Wisenet",
+        "fr": "Wisenet",
+        "de": "Wisenet",
+        "es": "Wisenet"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Latest detections with their image, and the state of the cameras.",
+        "fr": "Dernières détections avec leur image, et état des caméras.",
+        "de": "Letzte Erkennungen mit ihrem Bild und der Zustand der Kameras.",
+        "es": "Últimas detecciones con su imagen y estado de las cámaras."
+      },
+      "icon": "video",
+      "settings": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Camera (empty: all)",
+            "fr": "Caméra (vide : toutes)",
+            "de": "Kamera (leer: alle)",
+            "es": "Cámara (vacío: todas)"
+          }
+        },
+        {
+          "key": "show_detections",
+          "type": "boolean",
+          "default": true,
+          "label": {
+            "en": "Show the latest detections",
+            "fr": "Afficher les dernières détections",
+            "de": "Letzte Erkennungen zeigen",
+            "es": "Mostrar las últimas detecciones"
+          }
+        },
+        {
+          "key": "show_status",
+          "type": "boolean",
+          "default": true,
+          "label": {
+            "en": "Show the state of the cameras",
+            "fr": "Afficher l'état des caméras",
+            "de": "Zustand der Kameras zeigen",
+            "es": "Mostrar el estado de las cámaras"
+          }
+        }
+      ]
     }
   ]
 }

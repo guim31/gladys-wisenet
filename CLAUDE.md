@@ -5,9 +5,9 @@ contributors.
 
 ## What this is
 
-A Gladys Assistant **external integration**: a Node.js service (Node 22+, ESM,
-no build step) that runs in its own sandboxed Docker container and talks to
-Gladys through
+A Gladys Assistant **external integration** for Hanwha Vision (Wisenet)
+cameras over SUNAPI, locally: a Node.js service (Node 22+, ESM, no build step)
+that runs in its own sandboxed Docker container and talks to Gladys through
 [`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js),
 its only runtime dependency. It started from the official JavaScript template.
 
@@ -31,16 +31,26 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
+index.js                          SDK wiring only: registerHandlers, connect, shutdown
+src/app.js                        every SDK handler, registered before connect()
+src/hub.js                        cameras, reads loop, detections, triggers, images, actions
+src/devices.js                    Gladys devices: one per channel, feature keys and names
+src/sunapi/transport.js           network seam: one HTTP(S) request (replaced in the tests)
+src/sunapi/digest.js              HTTP Digest (MD5, SHA-256), from gladys-axis
+src/sunapi/client.js              SUNAPI client: Digest with nonce kept, stop at the first refusal
+src/sunapi/parse.js               Key=Value answers, NG errors, event status, video profiles
+src/image.js                      snapshots that fit the 150 KB of Gladys (profile choice)
 src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+src/widgets.js                    dashboard widget `wisenet`
+src/texts.js                      every text sent to Gladys, en/fr/de/es; ActionFailure
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
+src/store.js                      /data/wisenet-state.json (camera descriptions, no secret)
+scripts/fake-camera.mjs           the simulated camera over HTTP (not in the image)
 gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys (same sections)
+test/helpers/fakeWisenet.js       simulated SUNAPI camera (Digest, lockout, NG, snapshots)
+test/helpers/world.js             fake Gladys + three fake cameras + temporary /data + clock
+test/fixtures/sunapi/             SUNAPI answers (deviceinfo, eventstatus, videoprofile, NG)
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -78,8 +88,9 @@ test/                             node --test, against the SDK's fake Gladys (in
   `type: "provider"`: 5.1.0). `test/manifest.test.js` ties the manifest to the
   code (defaults, action, scene and widget handlers): change both sides
   together.
-- **User-facing text** is bilingual (English and French): action messages,
-  manifest texts, and `docs/en.md` / `docs/fr.md`, kept in sync.
+- **User-facing text** exists in English, French, German ("du") and Spanish
+  ("usted"): action messages, manifest texts, widget texts, feature names, and
+  `docs/{en,fr,de,es}.md` with the same sections (`test/i18n.test.js`).
 - **Style.** Prettier formats, ESLint catches mistakes. Comments explain why,
   in English. Tests never touch the network.
 
@@ -259,3 +270,49 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## Wisenet : l'API SUNAPI et les pièges de cette intégration
+
+- **Format** : sans `ResponseType=JSON`, chaque CGI répond des lignes `Clé=Valeur` (CRLF) ; c'est le
+  format que comprennent tous les firmwares, y compris les anciens Samsung SNx. Une erreur répond
+  `NG`, `Error Code: 600`, puis `Error Details:` et le texte à la ligne suivante (parfois avec un
+  HTTP 200) : `parseNg` la reconnaît avant tout traitement.
+- **Ce que la caméra « annonce »** : `eventstatus.cgi?msubmenu=eventstatus&action=check` liste
+  toutes les clés d'événements qu'elle sait produire, actives ou non. Les fonctionnalités en
+  découlent. Clés suivies : `Channel.N.MotionDetection`, `Tampering`, `AudioDetection`,
+  `AudioAnalytics.*`, `ObjectDetection.Person|Vehicle` (aussi sous `VideoAnalytics.` ou avec un
+  niveau `ObjectType.`), `VideoAnalytics.*` (règles IVA, regroupées en « Analyse vidéo »),
+  `AlarmInput.N`, `AlarmOutput.N`. Ignorées : `RegionID`, `Level`, `DefocusDetection`,
+  `FogDetection`, `Face`, `LicensePlate`. Une détection vue une fois reste (jamais retirée d'un
+  appareil : historique et `external_id` figés).
+- **Verrouillage** : un compte est bloqué après cinq échecs (HTTP 490 ensuite). Le client s'arrête
+  au premier refus et ne renvoie plus rien jusqu'à un changement de configuration ou « Tester la
+  connexion ». Le nonce Digest est gardé (`nc` croissant) ; un 401 sur un nonce gardé est rejoué
+  une fois avec le nouveau défi (nonce expiré), seul un 401 sur un défi neuf est un refus. Après
+  trois nonces gardés refusés de suite, le client cesse de les réutiliser (un défi par requête) :
+  un firmware qui compterait ces 401 comme des échecs bloquerait sinon le compte tout seul. Un
+  verrou 490 (peut-être causé par un autre client) est retenté une fois toutes les 10 minutes ; un
+  mot de passe refusé (401) attend l'utilisateur.
+- **Sorties d'alarme** : la commande passe en tête de la file des requêtes (une impulsion reste
+  une impulsion), jamais à côté : l'état Digest est partagé et certains firmwares ne gardent
+  qu'un nonce. En impulsion, le « Off » est toujours tenté, même si le « On » a échoué (il a pu
+  atteindre la caméra) et à l'arrêt de l'intégration (`stop()` coupe les impulsions en cours).
+- **Identifiants stables** : le nombre de canaux d'un appareil ne diminue jamais, et le schéma
+  `<série>-ch<n>` est figé à la première description (`info.multi`, toujours vrai pour un
+  enregistreur) : un NVR qui gagne une caméra garde ses identifiants.
+- **Lecture des événements** : relevé `check` toutes les 1 à 10 s (réglage), pas de flux
+  `monitordiff` (réponse multipart sans fin, jamais vérifiée sur une vraie caméra). Le premier
+  relevé après un démarrage ou une panne fixe la référence, sans déclencheur. Hors ligne après
+  deux relevés ratés de suite.
+- **Images** : `video.cgi?msubmenu=snapshot&action=view&Channel=N&Profile=P` donne un JPEG à la
+  résolution du profil ; le plus petit profil d'au moins 480 px (souvent `MOBILE`), puis le plus
+  petit de tous ; sinon erreur explicite (ajouter un petit profil sur la caméra).
+- **Non vérifié sur du vrai matériel** : la commande des sorties
+  (`io.cgi?msubmenu=alarmoutput&action=control&AlarmOutput.N.State=On|Off`), le code 490, les clés
+  IA des derniers firmwares, les enregistreurs (lus comme une caméra multicapteur), le chemin
+  RTSP `/profile2/media.smp` (`/<canal>/profile2/media.smp` en multicanal,
+  `/LiveChannel/<canal>/media.smp` port 558 sur un enregistreur), la réutilisation du nonce Digest.
+- Identité : numéro de série (`SerialNumber`), sinon MAC ; `<série>-ch<n>` dès que l'appareil a
+  plusieurs canaux.
+- Tests Docker de référence : la caméra simulée servie en HTTP (`scripts/fake-camera.mjs`) dans un
+  conteneur `gladys-test-wisenet-cam`, l'intégration dans le bac à sable verrouillé.
