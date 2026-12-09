@@ -30,6 +30,20 @@ Gladys before reporting a problem.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+What the integration handles:
+
+- **Secrets**: the camera password lives in the Gladys configuration of the
+  integration (a `secret` field), is sent to the cameras only through HTTP
+  Digest (never in clear, except to a camera that offers Basic only), and is
+  never written to the logs, to `/data` or into the stream address shown to
+  the user.
+- **`/data`**: `wisenet-state.json`, what each camera is (serial number,
+  model, firmware, channels, detections, alarm ports, video profiles), keyed
+  by its address. Nothing secret.
+- **Network**: requests to the camera addresses typed in the configuration
+  only (HTTP or HTTPS, the self-signed certificate of the camera accepted), no
+  cloud, no listening port.
+
 Out of scope: Gladys Assistant itself (see its
 [security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+and the cameras and their firmware.
