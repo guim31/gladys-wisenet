@@ -506,3 +506,30 @@ test('widget on one camera: the error of another camera is not shown', async (t)
     ['No detection since the integration started.'],
   );
 });
+
+test('a stop during the "on" of a pulse still switches the output off', async () => {
+  const w = await createWorld({ config: { ...BASE_CONFIG, allow_outputs: true } });
+  await createAll(w);
+  const action = w.fake.sceneAction('set_output', {
+    device: cameraIds(w.gladys).device,
+    output: '1',
+    mode: 'pulse_5',
+  });
+  await settle(2); // the "on" is on its way
+  await w.app.stop();
+  assert.deepEqual(w.cameras.camera.outputCommands, [
+    { output: 1, state: 'On' },
+    { output: 1, state: 'Off' },
+  ]);
+  await action;
+});
+
+test('a recorder keeps channel ids even with one camera', async (t) => {
+  const cameras = createCameras();
+  cameras.legacy.deviceInfo = cameras.legacy.deviceInfo.replace('DeviceType=NWC', 'DeviceType=NVR');
+  const w = await world(t, { cameras });
+  assert.ok(
+    w.fake.discoveredDevices.some((device) => device.external_id.endsWith(':ZC5V6V2F30001-ch1')),
+  );
+  await w.fake.action('stream_url', { camera: w.fake.discoveredDevices[1].external_id });
+});

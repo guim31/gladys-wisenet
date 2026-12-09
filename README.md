@@ -106,7 +106,7 @@ real:
 - the lockout answer (HTTP 490) and the realm of the digest challenge;
 - the RTSP address given for the "RTSP camera" integration
   (`/profile2/media.smp`, `/<channel>/profile2/media.smp`, and
-  `/LiveChannel/<channel>/media.smp` on a recorder);
+  `/LiveChannel/<channel>/media.smp` on port 558 on a recorder);
 - how firmwares treat a reused digest nonce (the client stops reusing them
   after three refusals in a row).
 

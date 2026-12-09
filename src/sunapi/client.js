@@ -77,7 +77,8 @@ export class SunapiClient {
     this.basic = false;
     this.blocked = null; // the SunapiError that blocked the client
     this.blockedAt = 0;
-    this.queue = Promise.resolve();
+    this.pending = []; // { path, options, priority, resolve, reject }
+    this.running = false;
     this.now = now;
     this.lockRetryMs = lockRetryMs;
     // Expired nonces seen in a row: a firmware that refuses every reused
@@ -92,11 +93,38 @@ export class SunapiClient {
     this.blocked = null;
   }
 
-  /** One request at a time per device: the digest counter stays in order. */
-  get(path, options) {
-    const run = this.queue.then(() => this.send(path, options));
-    this.queue = run.catch(() => {});
-    return run;
+  /**
+   * One request at a time per device: the digest state (nonce, counter) is
+   * shared, and some firmwares keep one nonce only. A priority request (an
+   * output command) goes before the waiting reads, never beside them.
+   */
+  get(path, options = {}, priority = false) {
+    return new Promise((resolve, reject) => {
+      const task = { path, options, priority, resolve, reject };
+      if (priority) {
+        const at = this.pending.findIndex((entry) => !entry.priority);
+        this.pending.splice(at === -1 ? this.pending.length : at, 0, task);
+      } else {
+        this.pending.push(task);
+      }
+      this.pump();
+    });
+  }
+
+  async pump() {
+    if (this.running) {
+      return;
+    }
+    this.running = true;
+    while (this.pending.length > 0) {
+      const task = this.pending.shift();
+      try {
+        task.resolve(await this.send(task.path, task.options));
+      } catch (err) {
+        task.reject(err);
+      }
+    }
+    this.running = false;
   }
 
   async send(path, { binary = false } = {}) {
@@ -263,9 +291,11 @@ export class SunapiClient {
    * @param {boolean} on
    */
   async setOutput(output, on) {
-    // Not queued behind a slow read or snapshot: a pulse stays a pulse.
-    await this.send(
+    // Ahead of the waiting reads and snapshots: a pulse stays a pulse.
+    await this.get(
       `/stw-cgi/io.cgi?msubmenu=alarmoutput&action=control&AlarmOutput.${output}.State=${on ? 'On' : 'Off'}`,
+      {},
+      true,
     );
   }
 }

@@ -293,11 +293,13 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
   un firmware qui compterait ces 401 comme des échecs bloquerait sinon le compte tout seul. Un
   verrou 490 (peut-être causé par un autre client) est retenté une fois toutes les 10 minutes ; un
   mot de passe refusé (401) attend l'utilisateur.
-- **Sorties d'alarme** : la commande passe hors de la file des lectures (une impulsion reste une
-  impulsion). En impulsion, le « Off » est toujours tenté, même si le « On » a échoué (il a pu
+- **Sorties d'alarme** : la commande passe en tête de la file des requêtes (une impulsion reste
+  une impulsion), jamais à côté : l'état Digest est partagé et certains firmwares ne gardent
+  qu'un nonce. En impulsion, le « Off » est toujours tenté, même si le « On » a échoué (il a pu
   atteindre la caméra) et à l'arrêt de l'intégration (`stop()` coupe les impulsions en cours).
-- **Identifiants stables** : le nombre de canaux d'un appareil ne diminue jamais (sinon
-  `<série>-ch<n>` retomberait sur `<série>`), comme les détections.
+- **Identifiants stables** : le nombre de canaux d'un appareil ne diminue jamais, et le schéma
+  `<série>-ch<n>` est figé à la première description (`info.multi`, toujours vrai pour un
+  enregistreur) : un NVR qui gagne une caméra garde ses identifiants.
 - **Lecture des événements** : relevé `check` toutes les 1 à 10 s (réglage), pas de flux
   `monitordiff` (réponse multipart sans fin, jamais vérifiée sur une vraie caméra). Le premier
   relevé après un démarrage ou une panne fixe la référence, sans déclencheur. Hors ligne après
@@ -309,7 +311,7 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
   (`io.cgi?msubmenu=alarmoutput&action=control&AlarmOutput.N.State=On|Off`), le code 490, les clés
   IA des derniers firmwares, les enregistreurs (lus comme une caméra multicapteur), le chemin
   RTSP `/profile2/media.smp` (`/<canal>/profile2/media.smp` en multicanal,
-  `/LiveChannel/<canal>/media.smp` sur un enregistreur), la réutilisation du nonce Digest.
+  `/LiveChannel/<canal>/media.smp` port 558 sur un enregistreur), la réutilisation du nonce Digest.
 - Identité : numéro de série (`SerialNumber`), sinon MAC ; `<série>-ch<n>` dès que l'appareil a
   plusieurs canaux.
 - Tests Docker de référence : la caméra simulée servie en HTTP (`scripts/fake-camera.mjs`) dans un

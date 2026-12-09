@@ -298,3 +298,40 @@ test('a firmware that refuses every reused nonce: the client stops reusing them'
   await sunapi.eventStatus();
   assert.equal(camera.requests.length, sent + 2, 'one challenge per request from now on');
 });
+
+test('one request at a time; an output command goes before the waiting reads', async () => {
+  const camera = new FakeWisenet({ name: 'camera' });
+  const inner = network({ [ORIGIN]: camera });
+  let inFlight = 0;
+  let most = 0;
+  const order = [];
+  const sunapi = new SunapiClient({
+    origin: ORIGIN,
+    username: USERNAME,
+    password: PASSWORD,
+    transport: {
+      async request(url, options) {
+        inFlight += 1;
+        most = Math.max(most, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        try {
+          return await inner.request(url, options);
+        } finally {
+          inFlight -= 1;
+          if (options.headers.Authorization) {
+            order.push(url.includes('io.cgi') ? 'output' : 'read');
+          }
+        }
+      },
+    },
+  });
+  await Promise.all([
+    sunapi.eventStatus(),
+    sunapi.eventStatus(),
+    sunapi.eventStatus(),
+    sunapi.setOutput(1, true),
+  ]);
+  assert.equal(most, 1);
+  assert.deepEqual(order, ['read', 'output', 'read', 'read']);
+  assert.equal(sunapi.reuseNonce, true);
+});

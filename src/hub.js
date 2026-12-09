@@ -270,6 +270,7 @@ export class WisenetHub {
           label: device.host.label,
           index,
           count: info.count,
+          multi: info.multi ?? info.count > 1,
           serial: info.serial,
           model: info.model,
           kinds: info.kinds?.[index] ?? [],
@@ -411,6 +412,11 @@ export class WisenetHub {
       info.profiles[index] = snapshotProfiles(profiles.get(index));
     }
     const before = device.info;
+    const recorder = /NVR|DVR|HVR/i.test(info.deviceType ?? '');
+    info.multi =
+      before?.serial === info.serial
+        ? (before.multi ?? before.count > 1) || info.count > 1
+        : recorder || info.count > 1;
     if (before && before.serial !== info.serial) {
       logger.info(
         `${device.host.label}: another device answers (${info.model ?? info.serial}), its devices replace the old ones`,
@@ -931,40 +937,57 @@ export class WisenetHub {
     const client = channel.device.client;
     const label = `alarm output ${number} of ${channelName(channel)}`;
     const pulse = mode.match(/^pulse_(\d+)$/);
-    try {
-      await client.setOutput(number, mode !== 'off');
-    } catch (err) {
-      logger.warn(`Scene action: ${label} not set: ${err.message}`);
-      if (pulse && !AUTH_KINDS.has(err.kind)) {
-        await client.setOutput(number, false).catch(() => {});
-      }
-      throw new ActionFailure(
-        AUTH_KINDS.has(err.kind) ? ERROR_TEXT[err.kind] : ACTION_TEXT.outputFailed,
-      );
-    }
-    logger.info(`Scene action: ${label}: ${mode}`);
     if (!pulse) {
+      try {
+        await client.setOutput(number, mode === 'on');
+      } catch (err) {
+        logger.warn(`Scene action: ${label} not set: ${err.message}`);
+        throw this.outputFailure(err);
+      }
+      logger.info(`Scene action: ${label}: ${mode}`);
       return;
     }
+    // A pulse is tracked from before its "on": stop() ends it (an early end
+    // still waits for the "on", then sends the "off").
     let end;
     const ended = new Promise((resolve) => {
       end = resolve;
     });
-    const timer = setTimeout(end, Number(pulse[1]) * this.timings.secondMs);
     const entry = { end };
-    entry.done = ended.then(async () => {
-      clearTimeout(timer);
-      await client.setOutput(number, false);
-    });
     this.pulses.add(entry);
+    entry.done = (async () => {
+      try {
+        await client.setOutput(number, true);
+      } catch (err) {
+        logger.warn(`Scene action: ${label} not set: ${err.message}`);
+        // The "on" may have reached the camera: switched back off, once.
+        if (!AUTH_KINDS.has(err.kind)) {
+          await client.setOutput(number, false).catch(() => {});
+        }
+        throw this.outputFailure(err);
+      }
+      logger.info(`Scene action: ${label}: ${mode}`);
+      const timer = setTimeout(end, Number(pulse[1]) * this.timings.secondMs);
+      await ended;
+      clearTimeout(timer);
+      try {
+        await client.setOutput(number, false);
+      } catch (err) {
+        logger.warn(`Scene action: ${label} not switched back off: ${err.message}`);
+        throw new ActionFailure(ACTION_TEXT.outputFailed);
+      }
+    })();
     try {
       await entry.done;
-    } catch (err) {
-      logger.warn(`Scene action: ${label} not switched back off: ${err.message}`);
-      throw new ActionFailure(ACTION_TEXT.outputFailed);
     } finally {
       this.pulses.delete(entry);
     }
+  }
+
+  outputFailure(err) {
+    return new ActionFailure(
+      AUTH_KINDS.has(err.kind) ? ERROR_TEXT[err.kind] : ACTION_TEXT.outputFailed,
+    );
   }
 
   // --- Configuration actions -------------------------------------------------------
@@ -1018,10 +1041,11 @@ export class WisenetHub {
     let path = '/profile2/media.smp';
     if (recorder) {
       path = `/LiveChannel/${channel.index}/media.smp`;
-    } else if (channel.count > 1) {
+    } else if (channel.multi) {
       path = `/${channel.index}/profile2/media.smp`;
     }
-    const rtsp = `rtsp://${user}:PASSWORD@${host}:554${path}`;
+    // Wisenet recorders serve RTSP on 558 by default, cameras on 554.
+    const rtsp = `rtsp://${user}:PASSWORD@${host}:${recorder ? 558 : 554}${path}`;
     logger.info(`Configuration action: stream address of ${channelName(channel)} shown`);
     return localized((language) => `${pick(ACTION_TEXT.stream, language)} ${rtsp}`);
   }

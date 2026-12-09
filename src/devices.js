@@ -157,10 +157,14 @@ const definition = (key) =>
     ? sensor(DEVICE_FEATURE_CATEGORIES.INPUT)
     : DEFINITIONS[key];
 
-/** The platform id of a channel: the serial, plus the channel on a device with several. */
+/**
+ * The platform id of a channel: the serial, plus the channel on a device with
+ * several or on a recorder (`multi`, fixed at the first description: a
+ * recorder that gains a camera keeps its ids).
+ */
 export function platformId(channel) {
   const serial = String(channel.serial).replace(/[^A-Za-z0-9]/g, '');
-  return channel.count > 1 ? `${serial}-ch${channel.index + 1}` : serial;
+  return channel.multi ? `${serial}-ch${channel.index + 1}` : serial;
 }
 
 /** External ids of a channel and its features. */
@@ -171,7 +175,7 @@ export function channelName(channel, language = 'en') {
   const base = channel.model
     ? `Wisenet ${channel.model}`
     : `Wisenet ${String(channel.serial).slice(-6)}`;
-  if (channel.count > 1) {
+  if (channel.multi) {
     return `${base} ${CHANNEL_NAMES[language] ?? CHANNEL_NAMES.en} ${channel.index + 1}`;
   }
   return base;
