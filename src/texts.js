@@ -147,6 +147,12 @@ export const ACTION_TEXT = {
     de: 'Diese Kamera hat diesen Alarmausgang nicht.',
     es: 'Esta cámara no tiene esa salida de alarma.',
   },
+  badCommand: {
+    en: 'Unknown alarm output or command: choose them again in the scene.',
+    fr: "Sortie d'alarme ou commande inconnue : choisissez-les à nouveau dans la scène.",
+    de: 'Unbekannter Alarmausgang oder Befehl: Wähle sie in der Szene neu.',
+    es: 'Salida de alarma u orden desconocida: elíjalas de nuevo en la escena.',
+  },
   outputFailed: {
     en: 'The camera did not drive the alarm output: see the integration logs.',
     fr: "La caméra n'a pas piloté la sortie d'alarme : voir les logs de l'intégration.",

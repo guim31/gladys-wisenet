@@ -68,6 +68,10 @@ export const HUB_TIMINGS = Object.freeze({
   offlineAfterFailures: 2,
   // One second of an output pulse (shorter in the tests).
   secondMs: 1_000,
+  // How long stop() waits for the outputs of running pulses to switch off.
+  stopWaitMs: 5_000,
+  // A camera that locked the account is tried again after this long.
+  lockRetryMs: 10 * 60_000,
 });
 
 const MAX_DETECTIONS = 8; // kept for the widget
@@ -132,6 +136,7 @@ export class WisenetHub {
     this.readTimer = null;
     this.snapshotTimer = null;
     this.stopped = false;
+    this.pulses = new Set(); // outputs on for a pulse: { end, done }
   }
 
   get language() {
@@ -171,6 +176,15 @@ export class WisenetHub {
     this.stopped = true;
     clearInterval(this.readTimer);
     clearInterval(this.snapshotTimer);
+    // An output on for a pulse is switched off now, not left on by the exit.
+    const pulses = [...this.pulses];
+    for (const pulse of pulses) {
+      pulse.end();
+    }
+    await Promise.race([
+      Promise.allSettled(pulses.map((pulse) => pulse.done)),
+      delay(this.timings.stopWaitMs),
+    ]);
     await this.store.flush();
   }
 
@@ -200,6 +214,8 @@ export class WisenetHub {
             username: host.username,
             password: host.password,
             transport: this.transport,
+            now: this.now,
+            lockRetryMs: this.timings.lockRetryMs,
           }),
           info: validInfo(stored) ? stored : null,
           described: false,
@@ -286,9 +302,12 @@ export class WisenetHub {
     await this.afterReads();
   }
 
-  read(device, options) {
+  read(device, options = {}) {
     if (device.reading) {
-      return device.reading;
+      // A description asked (test, search) runs after the read in progress.
+      return options.describe
+        ? device.reading.then(() => this.read(device, options))
+        : device.reading;
     }
     device.reading = this.readOnce(device, options).finally(() => {
       device.reading = null;
@@ -318,11 +337,12 @@ export class WisenetHub {
     device.status = status;
     this.resolved(`read-${device.host.origin}`);
     this.setOnline(device, true);
-    if (previous) {
-      await this.detect(device, previous, status);
-    }
+    // The states first: a scene started by the trigger sees the sensor on.
     for (const channel of this.channels().filter((entry) => entry.device === device)) {
       await this.publishStates(channel);
+    }
+    if (previous) {
+      await this.detect(device, previous, status);
     }
   }
 
@@ -346,6 +366,10 @@ export class WisenetHub {
     ) {
       device.status = null; // the next answer sets a new baseline
       this.setOnline(device, false);
+      // "Online 0" keeps its heartbeat while the camera stays down.
+      for (const channel of this.channels().filter((entry) => entry.device === device)) {
+        this.publishStates(channel).catch(() => {});
+      }
     }
   }
 
@@ -395,7 +419,17 @@ export class WisenetHub {
     // A detection seen once stays: switching an IVA rule off must not remove
     // its feature (and its history) from Gladys.
     if (before && before.serial === info.serial) {
-      for (let index = 0; index < count; index += 1) {
+      // The channels never decrease either: the ids of a multi-channel device
+      // (`<serial>-ch<n>`) must not fall back to `<serial>` because a recorder
+      // listed fewer channels or the profiles could not be read this time.
+      if (before.count > info.count) {
+        for (let index = info.count; index < before.count; index += 1) {
+          info.kinds[index] = before.kinds?.[index] ?? [];
+          info.profiles[index] = before.profiles?.[index] ?? [null];
+        }
+        info.count = before.count;
+      }
+      for (let index = 0; index < info.count; index += 1) {
         const kept = new Set([...(before.kinds?.[index] ?? []), ...info.kinds[index]]);
         info.kinds[index] = DETECTION_KEYS.filter((kind) => kept.has(kind));
       }
@@ -495,22 +529,27 @@ export class WisenetHub {
   // --- Detections --------------------------------------------------------------
 
   async detect(device, previous, status) {
-    for (const channel of this.channels().filter((entry) => entry.device === device)) {
-      const before = previous.channels.get(channel.index);
-      const now = status.channels.get(channel.index);
-      for (const kind of DETECTION_KEYS) {
-        if (before?.get(kind) === false && now?.get(kind) === true) {
-          await this.detection(channel, kind);
-        }
-      }
-      if (channel.index === 0) {
-        for (const [number, on] of status.inputs) {
-          if (on && previous.inputs.get(number) === false) {
-            await this.detection(channel, INPUT_KIND, number);
+    // The channels side by side: the image wait of one never delays another.
+    await Promise.all(
+      this.channels()
+        .filter((entry) => entry.device === device)
+        .map(async (channel) => {
+          const before = previous.channels.get(channel.index);
+          const now = status.channels.get(channel.index);
+          for (const kind of DETECTION_KEYS) {
+            if (before?.get(kind) === false && now?.get(kind) === true) {
+              await this.detection(channel, kind);
+            }
           }
-        }
-      }
-    }
+          if (channel.index === 0) {
+            for (const [number, on] of status.inputs) {
+              if (on && previous.inputs.get(number) === false) {
+                await this.detection(channel, INPUT_KIND, number);
+              }
+            }
+          }
+        }),
+    );
   }
 
   /** One trigger per channel, kind and window: true when this one may fire. */
@@ -640,6 +679,7 @@ export class WisenetHub {
     }
     // The SDK may hold values published before the device existed.
     this.gladys.forgetPublishedStates?.(device.external_id);
+    this.transports.delete(device.external_id);
     await this.publishStates(channel);
     await this.publishTransports();
     if (channel.device.online) {
@@ -690,9 +730,13 @@ export class WisenetHub {
       return;
     }
     try {
-      await this.gladys.publishTransports(entries);
-      for (const entry of entries) {
-        this.transports.set(entry.external_id, entry.transport);
+      // The SDK takes 100 entries per request.
+      for (let at = 0; at < entries.length; at += 100) {
+        const chunk = entries.slice(at, at + 100);
+        await this.gladys.publishTransports(chunk);
+        for (const entry of chunk) {
+          this.transports.set(entry.external_id, entry.transport);
+        }
       }
       this.resolved('transports');
     } catch (err) {
@@ -820,6 +864,12 @@ export class WisenetHub {
     return image;
   }
 
+  /** A device deleted in Gladys: its badge is sent again if it comes back. */
+  onDeviceDeleted(device) {
+    this.transports.delete(device?.external_id);
+    this.gladys.requestWidgetRefresh(WIDGET_KEY);
+  }
+
   /** A widget image: a detection thumbnail (base64 JPEG). */
   thumbnail(key) {
     const image = this.thumbnails.get(key);
@@ -866,7 +916,9 @@ export class WisenetHub {
   /**
    * Scene action: drive an alarm output. On, off, or on then off after a few
    * seconds (the default, so a gate or a siren never stays on by mistake).
-   * Sent once, never retried.
+   * The command is sent once, never retried; in a pulse, the switch back off
+   * is always tried, even when the "on" failed (it may have reached the
+   * camera) and when the integration stops during the pulse.
    */
   async setOutput(externalId, number, mode) {
     if (!this.config?.allowOutputs) {
@@ -878,28 +930,40 @@ export class WisenetHub {
     }
     const client = channel.device.client;
     const label = `alarm output ${number} of ${channelName(channel)}`;
+    const pulse = mode.match(/^pulse_(\d+)$/);
     try {
-      if (mode === 'off') {
-        await client.setOutput(number, false);
-      } else {
-        await client.setOutput(number, true);
-      }
+      await client.setOutput(number, mode !== 'off');
     } catch (err) {
       logger.warn(`Scene action: ${label} not set: ${err.message}`);
+      if (pulse && !AUTH_KINDS.has(err.kind)) {
+        await client.setOutput(number, false).catch(() => {});
+      }
       throw new ActionFailure(
         AUTH_KINDS.has(err.kind) ? ERROR_TEXT[err.kind] : ACTION_TEXT.outputFailed,
       );
     }
     logger.info(`Scene action: ${label}: ${mode}`);
-    const pulse = mode.match(/^pulse_(\d+)$/);
-    if (pulse) {
-      await delay(Number(pulse[1]) * this.timings.secondMs);
-      try {
-        await client.setOutput(number, false);
-      } catch (err) {
-        logger.warn(`Scene action: ${label} not switched back off: ${err.message}`);
-        throw new ActionFailure(ACTION_TEXT.outputFailed);
-      }
+    if (!pulse) {
+      return;
+    }
+    let end;
+    const ended = new Promise((resolve) => {
+      end = resolve;
+    });
+    const timer = setTimeout(end, Number(pulse[1]) * this.timings.secondMs);
+    const entry = { end };
+    entry.done = ended.then(async () => {
+      clearTimeout(timer);
+      await client.setOutput(number, false);
+    });
+    this.pulses.add(entry);
+    try {
+      await entry.done;
+    } catch (err) {
+      logger.warn(`Scene action: ${label} not switched back off: ${err.message}`);
+      throw new ActionFailure(ACTION_TEXT.outputFailed);
+    } finally {
+      this.pulses.delete(entry);
     }
   }
 
@@ -948,7 +1012,15 @@ export class WisenetHub {
     const channel = this.requireChannel(externalId);
     const host = new URL(channel.origin).hostname;
     const user = encodeURIComponent(channel.device.host.username);
-    const path = channel.count > 1 ? `/${channel.index}/profile2/media.smp` : '/profile2/media.smp';
+    // Recorders: `/LiveChannel/<n>/media.smp`; multi-sensor cameras:
+    // `/<n>/profile2/media.smp` (both unverified on real hardware).
+    const recorder = /NVR|DVR|HVR/i.test(channel.device.info.deviceType ?? '');
+    let path = '/profile2/media.smp';
+    if (recorder) {
+      path = `/LiveChannel/${channel.index}/media.smp`;
+    } else if (channel.count > 1) {
+      path = `/${channel.index}/profile2/media.smp`;
+    }
     const rtsp = `rtsp://${user}:PASSWORD@${host}:554${path}`;
     logger.info(`Configuration action: stream address of ${channelName(channel)} shown`);
     return localized((language) => `${pick(ACTION_TEXT.stream, language)} ${rtsp}`);

@@ -411,3 +411,98 @@ test('connection status without a password or with a bad address', async (t) => 
   assert.match(bad.fake.connectionStatus.message.en, /Address not understood/);
   assert.ok(new FakeWisenet({ name: 'camera' }));
 });
+
+// --- Safety of the alarm outputs and stability of the ids ---------------------------
+
+test('a pulse running when the integration stops: the output is switched off first', async (t) => {
+  const w = await createWorld({
+    config: { ...BASE_CONFIG, allow_outputs: true },
+    timings: { secondMs: 60_000 },
+  });
+  await createAll(w);
+  const device = cameraIds(w.gladys).device;
+  const action = w.fake.sceneAction('set_output', { device, output: '1', mode: 'pulse_5' });
+  for (let i = 0; i < 50 && w.cameras.camera.outputCommands.length === 0; i += 1) {
+    await settle();
+  }
+  assert.deepEqual(w.cameras.camera.outputCommands, [{ output: 1, state: 'On' }]);
+  await w.app.stop();
+  assert.deepEqual(w.cameras.camera.outputCommands, [
+    { output: 1, state: 'On' },
+    { output: 1, state: 'Off' },
+  ]);
+  assert.equal((await action).success, true);
+  t.after(() => {});
+});
+
+test('a pulse whose "on" fails is switched off anyway, and shown in red', async (t) => {
+  const w = await world(t, { config: { ...BASE_CONFIG, allow_outputs: true } });
+  await createAll(w);
+  const camera = w.cameras.camera;
+  const handle = camera.handle.bind(camera);
+  let lost = true;
+  // The camera executes "On" but the answer is lost (timeout).
+  t.mock.method(camera, 'handle', (request) => {
+    const answer = handle(request);
+    if (lost && request.path.includes('State=On') && answer.status === 200) {
+      lost = false;
+      return { status: 200, headers: {}, body: Buffer.from('NG\r\nError Code: 0\r\n') };
+    }
+    return answer;
+  });
+  const ack = await w.fake.sceneAction('set_output', {
+    device: cameraIds(w.gladys).device,
+    output: '1',
+    mode: 'pulse_1',
+  });
+  assert.equal(ack.success, false);
+  assert.match(ack.error.fr, /n'a pas piloté/);
+  assert.deepEqual(camera.outputCommands.at(-1), { output: 1, state: 'Off' });
+  assert.equal(camera.events.get('AlarmOutput.1'), 'False');
+});
+
+test('scene action set_output refuses an unknown command instead of guessing', async (t) => {
+  const w = await world(t, { config: { ...BASE_CONFIG, allow_outputs: true } });
+  await createAll(w);
+  const ack = await w.fake.sceneAction('set_output', {
+    device: cameraIds(w.gladys).device,
+    output: '1',
+    mode: 'open_forever',
+  });
+  assert.equal(ack.success, false);
+  assert.match(ack.error.fr, /commande inconnue/);
+  assert.deepEqual(w.cameras.camera.outputCommands, []);
+});
+
+test('a multi-channel device keeps its ids when it lists fewer channels', async (t) => {
+  const w = await world(t);
+  const before = w.fake.discoveredDevices.map((device) => device.external_id).sort();
+  const multi = w.cameras.multisensor;
+  for (const key of [...multi.events.keys()]) {
+    if (/^Channel\.[123]\./.test(key)) {
+      multi.events.delete(key);
+    }
+  }
+  multi.noProfiles = true;
+  await w.fake.scanRequest();
+  const after = w.fake.discoveredDevices.map((device) => device.external_id).sort();
+  assert.deepEqual(after, before);
+  assert.ok(after.includes(multiIds(w.gladys, 4).device));
+});
+
+test('widget on one camera: the error of another camera is not shown', async (t) => {
+  const w = await world(t);
+  await createAll(w);
+  w.cameras.legacy.down = true;
+  await w.read();
+  await w.read();
+  const ack = await w.fake.widgetGet(WIDGET_KEY, {
+    settings: { device: cameraIds(w.gladys).device },
+    language: 'en',
+  });
+  const texts = ack.data.content.components.filter((component) => component.type === 'text');
+  assert.deepEqual(
+    texts.map((component) => component.text),
+    ['No detection since the integration started.'],
+  );
+});

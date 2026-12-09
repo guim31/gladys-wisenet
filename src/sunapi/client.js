@@ -58,7 +58,15 @@ export class SunapiClient {
    * @param {object} [options.transport] { request }
    * @param {number} [options.timeoutMs]
    */
-  constructor({ origin, username, password, transport = defaultTransport, timeoutMs = 8_000 }) {
+  constructor({
+    origin,
+    username,
+    password,
+    transport = defaultTransport,
+    timeoutMs = 8_000,
+    now = Date.now,
+    lockRetryMs = 10 * 60_000,
+  }) {
     this.origin = origin;
     this.username = username;
     this.password = password;
@@ -68,7 +76,15 @@ export class SunapiClient {
     this.nc = 0;
     this.basic = false;
     this.blocked = null; // the SunapiError that blocked the client
+    this.blockedAt = 0;
     this.queue = Promise.resolve();
+    this.now = now;
+    this.lockRetryMs = lockRetryMs;
+    // Expired nonces seen in a row: a firmware that refuses every reused
+    // nonce would turn each read into a failed login, so after a few the
+    // client stops reusing them (one challenge per request).
+    this.staleInRow = 0;
+    this.reuseNonce = true;
   }
 
   /** A refused password may be tried once more (configuration action). */
@@ -85,9 +101,30 @@ export class SunapiClient {
 
   async send(path, { binary = false } = {}) {
     if (this.blocked) {
-      throw this.blocked;
+      // A lock (490) may come from another client: tried again once in a
+      // while, the lock is checked before the password. A refused password
+      // (AUTH) waits for the user.
+      const retry =
+        this.blocked.kind === ERROR_KINDS.BLOCKED &&
+        this.now() - this.blockedAt >= this.lockRetryMs;
+      if (!retry) {
+        throw this.blocked;
+      }
+      this.blocked = null;
     }
+    if (!this.reuseNonce) {
+      this.challenge = null;
+    }
+    const reused = Boolean(this.challenge);
     let response = await this.attempt(path);
+    if (response.status === 401 && reused) {
+      this.staleInRow += 1;
+      if (this.staleInRow >= 3) {
+        this.reuseNonce = false;
+      }
+    } else if (response.status !== 401) {
+      this.staleInRow = 0;
+    }
     if (response.status === 401) {
       // First contact, or an expired nonce: answer the new challenge once.
       const { digest, basic } = parseChallenges(response.headers['www-authenticate']);
@@ -164,6 +201,7 @@ export class SunapiClient {
 
   block(error) {
     this.blocked = error;
+    this.blockedAt = this.now();
     this.challenge = null;
     this.basic = false;
     return error;
@@ -225,7 +263,8 @@ export class SunapiClient {
    * @param {boolean} on
    */
   async setOutput(output, on) {
-    await this.get(
+    // Not queued behind a slow read or snapshot: a pulse stays a pulse.
+    await this.send(
       `/stw-cgi/io.cgi?msubmenu=alarmoutput&action=control&AlarmOutput.${output}.State=${on ? 'On' : 'Off'}`,
     );
   }

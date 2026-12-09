@@ -261,3 +261,40 @@ test('the alarm output command', async () => {
   );
   await assert.rejects(sunapi.setOutput(3, true), { kind: ERROR_KINDS.UNSUPPORTED });
 });
+
+test('a locked account is tried again after a while, a refused password never', async () => {
+  const camera = new FakeWisenet({ name: 'camera' });
+  camera.locked = true;
+  let time = 0;
+  const sunapi = new SunapiClient({
+    origin: ORIGIN,
+    username: USERNAME,
+    password: PASSWORD,
+    transport: network({ [ORIGIN]: camera }),
+    now: () => time,
+    lockRetryMs: 1000,
+  });
+  await assert.rejects(sunapi.eventStatus(), { kind: ERROR_KINDS.BLOCKED });
+  const sent = camera.requests.length;
+  await assert.rejects(sunapi.eventStatus(), { kind: ERROR_KINDS.BLOCKED });
+  assert.equal(camera.requests.length, sent);
+  camera.locked = false;
+  time = 1000;
+  await sunapi.eventStatus();
+  assert.equal(sunapi.blocked, null);
+});
+
+test('a firmware that refuses every reused nonce: the client stops reusing them', async () => {
+  const camera = new FakeWisenet({ name: 'camera' });
+  const sunapi = client(camera);
+  await sunapi.eventStatus();
+  for (let i = 0; i < 4; i += 1) {
+    camera.expireNonces();
+    await sunapi.eventStatus();
+  }
+  assert.equal(sunapi.reuseNonce, false);
+  assert.equal(camera.failedLogins, 0);
+  const sent = camera.requests.length;
+  await sunapi.eventStatus();
+  assert.equal(camera.requests.length, sent + 2, 'one challenge per request from now on');
+});

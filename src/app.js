@@ -79,7 +79,7 @@ export function registerHandlers(gladys, options = {}) {
 
   // A device renamed or deleted in Gladys: the widget shows the names of Gladys.
   gladys.onDeviceUpdated(whenReady(async () => hub.gladys.requestWidgetRefresh(WIDGET_KEY)));
-  gladys.onDeviceDeleted(whenReady(async () => hub.gladys.requestWidgetRefresh(WIDGET_KEY)));
+  gladys.onDeviceDeleted(whenReady(async (device) => hub.onDeviceDeleted(device)));
 
   gladys.onConfigUpdated(
     whenReady(async (newConfig) => {

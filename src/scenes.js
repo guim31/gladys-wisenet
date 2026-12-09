@@ -12,6 +12,8 @@
 // A failure throws (shown in red, logged by the scene, which carries on).
 // -----------------------------------------------------------------------------
 
+import { ACTION_TEXT, ActionFailure } from './texts.js';
+
 // The outputs offered, by the number the camera gives them.
 export const OUTPUTS = Object.freeze(['1', '2', '3', '4']);
 export const DEFAULT_OUTPUT = '1';
@@ -24,8 +26,13 @@ export const SCENE_ACTIONS = {
   },
 
   async set_output(hub, { fields = {} }) {
-    const output = OUTPUTS.includes(String(fields.output)) ? Number(fields.output) : 1;
-    const mode = OUTPUT_MODES.includes(fields.mode) ? fields.mode : DEFAULT_OUTPUT_MODE;
-    await hub.setOutput(fields.device, output, mode);
+    // Gladys applies the defaults; anything else is refused, never guessed:
+    // this action may open a gate.
+    const output = String(fields.output ?? DEFAULT_OUTPUT);
+    const mode = String(fields.mode ?? DEFAULT_OUTPUT_MODE);
+    if (!OUTPUTS.includes(output) || !OUTPUT_MODES.includes(mode)) {
+      throw new ActionFailure(ACTION_TEXT.badCommand);
+    }
+    await hub.setOutput(fields.device, Number(output), mode);
   },
 };

@@ -93,8 +93,12 @@ async function get(hub, { settings = {}, language = 'en' } = {}) {
     channels = [channel];
   }
   const components = [];
-  if (view.failed.length > 0) {
-    const kind = view.failed[0].error?.kind;
+  // Only the cameras shown: a chosen camera that answers shows no error.
+  const failed = view.failed.filter((device) =>
+    channels.some((channel) => channel.device === device),
+  );
+  if (failed.length > 0) {
+    const kind = failed[0].error?.kind;
     components.push({
       type: 'text',
       variant: 'caption',
@@ -138,7 +142,7 @@ async function get(hub, { settings = {}, language = 'en' } = {}) {
           ...(detection.imageKey ? { image: detection.imageKey } : {}),
         })),
       });
-    } else if (view.failed.length === 0) {
+    } else if (failed.length === 0) {
       components.push({ type: 'text', variant: 'caption', text: t(TEXT.noDetection, language) });
     }
   }

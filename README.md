@@ -73,8 +73,9 @@ links it from the Configuration screen.
   a start or an outage only sets the baseline.
 - **Passwords**: Wisenet cameras lock an account after five failed logins, so
   a password refused once is never tried again on its own: the camera is left
-  alone until the configuration changes or the user tests the connection. The
-  digest nonce is kept, so a read costs one request.
+  alone until the configuration changes or the user tests the connection (a
+  locked account, maybe locked by another client, is tried again every 10
+  minutes). The digest nonce is kept, so a read costs one request.
 - **Refresh**: devices are published with `should_poll: false`; the container
   reads the cameras itself (GladysAssistant/Gladys#3198). States go through
   `publishChangedStates`: only the changes, plus a heartbeat every 6 hours.
@@ -104,7 +105,10 @@ real:
   (`io.cgi?msubmenu=alarmoutput&action=control&AlarmOutput.<n>.State=On|Off`);
 - the lockout answer (HTTP 490) and the realm of the digest challenge;
 - the RTSP address given for the "RTSP camera" integration
-  (`/profile2/media.smp`, `/<channel>/profile2/media.smp`).
+  (`/profile2/media.smp`, `/<channel>/profile2/media.smp`, and
+  `/LiveChannel/<channel>/media.smp` on a recorder);
+- how firmwares treat a reused digest nonce (the client stops reusing them
+  after three refusals in a row).
 
 ## Limits
 
