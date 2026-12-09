@@ -1,0 +1,17 @@
+Channel.0.Profile.1.Name=MJPEG
+Channel.0.Profile.1.EncodingType=MJPEG
+Channel.0.Profile.1.Resolution=3328x1872
+Channel.0.Profile.1.FrameRate=1
+Channel.0.Profile.2.Name=H.264
+Channel.0.Profile.2.EncodingType=H264
+Channel.0.Profile.2.Resolution=3328x1872
+Channel.0.Profile.2.FrameRate=30
+Channel.0.Profile.3.Name=H.265
+Channel.0.Profile.3.EncodingType=H265
+Channel.0.Profile.3.Resolution=3328x1872
+Channel.0.Profile.3.FrameRate=30
+Channel.0.Profile.4.Name=MOBILE
+Channel.0.Profile.4.EncodingType=H264
+Channel.0.Profile.4.Resolution=640x360
+Channel.0.Profile.4.FrameRate=15
+Channel.0.Profile.4.H264.BitrateControlType=VBR

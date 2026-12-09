@@ -1,0 +1,14 @@
+Model=XNV-8082R
+SerialNumber=ZN7A70002BX
+FirmwareVersion=2.21.02_20240711_R71
+BuildDate=2024-07-11
+WebURL=http://www.hanwhavision.com
+DeviceType=NWC
+ConnectedMACAddress=00:09:18:A1:B2:C3
+ISPVersion=1.00
+CGIVersion=2.5.12
+DeviceName=XNV-8082R
+DeviceLocation=
+DeviceDescription=
+Memo=
+Language=English

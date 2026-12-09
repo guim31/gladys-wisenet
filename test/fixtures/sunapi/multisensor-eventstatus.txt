@@ -1,0 +1,14 @@
+Channel.0.MotionDetection=False
+Channel.0.Tampering=False
+Channel.0.DefocusDetection=False
+Channel.1.MotionDetection=False
+Channel.1.Tampering=False
+Channel.1.DefocusDetection=False
+Channel.2.MotionDetection=False
+Channel.2.Tampering=False
+Channel.2.DefocusDetection=False
+Channel.3.MotionDetection=False
+Channel.3.Tampering=False
+Channel.3.DefocusDetection=False
+AlarmInput.1=False
+AlarmOutput.1=False

@@ -1,0 +1,7 @@
+Model=SNO-6084R
+SerialNumber=ZC5V6V2F30001
+FirmwareVersion=1.21_171221
+BuildDate=2017-12-21
+DeviceType=NWC
+ConnectedMACAddress=00:09:18:4D:5E:6F
+CGIVersion=2.0.4
