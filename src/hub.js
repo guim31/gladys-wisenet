@@ -69,7 +69,7 @@ export const HUB_TIMINGS = Object.freeze({
   // One second of an output pulse (shorter in the tests).
   secondMs: 1_000,
   // How long stop() waits for the outputs of running pulses to switch off.
-  stopWaitMs: 5_000,
+  stopWaitMs: 10_000,
   // A camera that locked the account is tried again after this long.
   lockRetryMs: 10 * 60_000,
 });
