@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-09
+
 ### Added
 
 - Hanwha Vision (Wisenet) cameras and recorders over SUNAPI, locally, with
@@ -29,3 +31,6 @@ the notes of the version's GitHub Release.
 - Configuration actions _Test the connection_ and _Show the video stream
   address_.
 - English, French, German and Spanish.
+
+[Unreleased]: https://github.com/guim31/gladys-wisenet/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-wisenet/releases/tag/v1.0.0
